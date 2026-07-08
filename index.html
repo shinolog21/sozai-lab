@@ -43,22 +43,24 @@
           <span class="tool-desc">画像の見せたくない部分を隠す</span>
         </span>
       </a>
-      <div class="tool off" aria-disabled="true">
+      <a class="tool" href="#/collage">
         <span class="tool-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h8"/></g></svg>
         </span>
         <span>
-          <span class="tool-name">コラージュ <small>— 今後追加</small></span>
+          <span class="tool-name">コラージュ</span>
+          <span class="tool-desc">複数の写真を1枚に並べる</span>
         </span>
-      </div>
-      <div class="tool off" aria-disabled="true">
+      </a>
+      <a class="tool" href="#/annotate">
         <span class="tool-icon" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19l1.5-4.5L16 5l3 3-9.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         </span>
         <span>
-          <span class="tool-name">注釈 <small>— 今後追加</small></span>
+          <span class="tool-name">注釈</span>
+          <span class="tool-desc">矢印・枠・文字で説明を書き込む</span>
         </span>
-      </div>
+      </a>
     </nav>
     <p class="local-note">画像・動画は端末の外にアップロードされません</p>
   </div>
@@ -230,6 +232,164 @@
         <div class="btncol">
           <button id="mo-save" type="button">保存する</button>
           <button class="ghost" id="mo-new" type="button">別の画像を読み込む</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= コラージュ ================= -->
+<main id="view-collage" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>コラージュ</h1>
+      <span class="appbar-right"><span class="count-badge num" id="co-count">0/2枚</span></span>
+    </header>
+    <section>
+      <div class="setrow" style="margin-top:0">
+        <span class="setlabel">テンプレ</span>
+        <div class="tpl-scroll" id="co-templates"></div>
+      </div>
+      <div class="canvas-wrap co" id="co-canvas-wrap" style="margin-top:12px">
+        <canvas id="co-canvas" width="1600" height="900"></canvas>
+      </div>
+      <p class="hint"><span class="touch-only">セルをタップで写真追加・ドラッグで位置調整・2本指ピンチで大きさ調整</span><span class="pc-only">セルをクリックで写真追加・ドラッグで位置調整・ホイールで大きさ調整</span></p>
+      <input type="file" id="co-input" accept="image/*" multiple hidden>
+      <div class="toolpanel">
+        <div class="setrow" style="margin-top:0">
+          <button class="btn-mini" id="co-add" type="button">写真をまとめて追加</button>
+        </div>
+        <div class="setrow" id="co-cell-row" hidden>
+          <span class="sel-label">セルを選択中</span>
+          <button class="btn-mini" id="co-replace" type="button">差し替え</button>
+          <button class="btn-mini danger" id="co-remove" type="button">外す</button>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">比率</span>
+          <span class="seg" id="co-aspect" role="group" aria-label="縦横比">
+            <button class="seg-btn on" data-aspect="16:9" type="button">16:9</button>
+            <button class="seg-btn" data-aspect="3:2" type="button">3:2</button>
+            <button class="seg-btn" data-aspect="4:3" type="button">4:3</button>
+            <button class="seg-btn" data-aspect="1:1" type="button">1:1</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">余白</span>
+          <span class="seg" id="co-gap" role="group" aria-label="余白">
+            <button class="seg-btn" data-gap="0" type="button">なし</button>
+            <button class="seg-btn on" data-gap="12" type="button">標準</button>
+            <button class="seg-btn" data-gap="24" type="button">広め</button>
+          </span>
+          <span class="seg" id="co-radius" role="group" aria-label="角丸">
+            <button class="seg-btn on" data-radius="0" type="button">角丸なし</button>
+            <button class="seg-btn" data-radius="16" type="button">角丸</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">背景</span>
+          <span class="seg" id="co-bg" role="group" aria-label="背景色">
+            <button class="seg-btn on" data-bg="#ffffff" type="button">白</button>
+            <button class="seg-btn" data-bg="#111111" type="button">黒</button>
+          </span>
+          <span class="seg" id="co-format" role="group" aria-label="保存形式">
+            <button class="seg-btn on" data-format="jpeg" type="button">JPEG</button>
+            <button class="seg-btn" data-format="png" type="button">PNG</button>
+          </span>
+        </div>
+        <div class="btncol">
+          <button id="co-save" type="button" disabled>保存する</button>
+          <button class="ghost" id="co-clear" type="button">最初からやり直す</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= 注釈 ================= -->
+<main id="view-annotate" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>注釈</h1>
+      <span class="appbar-right">
+        <button class="iconbtn" id="an-undo" type="button" aria-label="元に戻す" disabled>↺</button>
+        <button class="iconbtn" id="an-redo" type="button" aria-label="やり直す" disabled>↻</button>
+      </span>
+    </header>
+
+    <section id="an-empty">
+      <div class="drop" id="an-drop" role="button" tabindex="0" aria-label="画像を選択">
+        <b>画像をここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
+        <small>スクショ・写真(PNG/JPEG/WebP)</small>
+      </div>
+      <input type="file" id="an-input" accept="image/*" hidden>
+    </section>
+
+    <section id="an-edit" hidden>
+      <div class="canvas-wrap" id="an-canvas-wrap">
+        <div class="stage" id="an-stage">
+          <canvas id="an-canvas"></canvas>
+          <canvas id="an-overlay"></canvas>
+        </div>
+        <div class="zoom-ctrl">
+          <button id="an-zoom-out" type="button" aria-label="縮小">−</button>
+          <button id="an-zoom-label" type="button" aria-label="表示倍率をリセット">100%</button>
+          <button id="an-zoom-in" type="button" aria-label="拡大">＋</button>
+        </div>
+      </div>
+      <p class="hint"><span class="touch-only">図形は描いた後に「選択」でタップすると移動・変形・削除できます。2本指でピンチ拡大・移動</span><span class="pc-only">図形は描いた後に「選択」でクリックすると移動・変形・削除できます。Ctrl(⌘)+ホイールで拡大</span></p>
+      <div class="toolpanel">
+        <div class="setrow" style="margin-top:0">
+          <span class="setlabel">ツール</span>
+          <span class="chips" id="an-tools" role="group" aria-label="注釈ツール">
+            <button class="chip-btn" data-tool="select" type="button">選択</button>
+            <button class="chip-btn on" data-tool="arrow" type="button">矢印</button>
+            <button class="chip-btn" data-tool="line" type="button">直線</button>
+            <button class="chip-btn" data-tool="rect" type="button">四角</button>
+            <button class="chip-btn" data-tool="ellipse" type="button">楕円</button>
+            <button class="chip-btn" data-tool="text" type="button">文字</button>
+            <button class="chip-btn" data-tool="badge" type="button">①番号</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">色</span>
+          <span class="colors" id="an-colors" role="group" aria-label="色">
+            <button class="color-dot on" data-color="#e5484d" style="--c:#e5484d" type="button" aria-label="赤"></button>
+            <button class="color-dot" data-color="#3b82f6" style="--c:#3b82f6" type="button" aria-label="青"></button>
+            <button class="color-dot" data-color="#f5c518" style="--c:#f5c518" type="button" aria-label="黄"></button>
+            <button class="color-dot" data-color="#ffffff" style="--c:#ffffff" type="button" aria-label="白"></button>
+            <button class="color-dot" data-color="#111111" style="--c:#111111" type="button" aria-label="黒"></button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">太さ</span>
+          <span class="seg" id="an-sw" role="group" aria-label="線の太さ">
+            <button class="seg-btn" data-sw="thin" type="button">細</button>
+            <button class="seg-btn on" data-sw="mid" type="button">中</button>
+            <button class="seg-btn" data-sw="bold" type="button">太</button>
+          </span>
+          <span class="setlabel" style="width:auto">文字</span>
+          <span class="seg" id="an-ts" role="group" aria-label="文字サイズ">
+            <button class="seg-btn" data-ts="small" type="button">小</button>
+            <button class="seg-btn on" data-ts="mid" type="button">中</button>
+            <button class="seg-btn" data-ts="large" type="button">大</button>
+          </span>
+        </div>
+        <div class="setrow" id="an-sel-row" hidden>
+          <span class="sel-label" id="an-sel-label">選択中</span>
+          <button class="btn-mini danger" id="an-delete" type="button">削除</button>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">保存形式</span>
+          <span class="seg" id="an-format" role="group" aria-label="保存形式">
+            <button class="seg-btn on" data-format="png" type="button">PNG</button>
+            <button class="seg-btn" data-format="jpeg" type="button">JPEG</button>
+          </span>
+        </div>
+        <div class="btncol">
+          <button id="an-save" type="button">保存する</button>
+          <button class="ghost" id="an-new" type="button">別の画像を読み込む</button>
         </div>
       </div>
     </section>

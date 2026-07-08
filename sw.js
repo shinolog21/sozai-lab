@@ -1,5 +1,5 @@
 // 素材ラボ Service Worker — アプリシェルをキャッシュしてオフライン動作させる
-const VERSION = 'sozai-lab-v2';
+const VERSION = 'sozai-lab-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,9 @@ const ASSETS = [
   './js/ui.js',
   './js/gif.js',
   './js/mosaic.js',
+  './js/viewzoom.js',
+  './js/collage.js',
+  './js/annotate.js',
   './js/gifenc.js',
   './manifest.json',
   './icons/favicon.svg',

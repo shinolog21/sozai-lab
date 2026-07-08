@@ -2,13 +2,17 @@
 import { $ } from './ui.js';
 import { gifApi } from './gif.js';
 import { mosaicApi } from './mosaic.js';
+import { collageApi } from './collage.js';
+import { annotateApi } from './annotate.js';
 
 const views = {
   home: $('#view-home'),
   gif: $('#view-gif'),
   mosaic: $('#view-mosaic'),
+  collage: $('#view-collage'),
+  annotate: $('#view-annotate'),
 };
-const modules = { gif: gifApi, mosaic: mosaicApi };
+const modules = { gif: gifApi, mosaic: mosaicApi, collage: collageApi, annotate: annotateApi };
 let current = null;
 let revertGuard = false;
 
@@ -16,6 +20,8 @@ function routeName() {
   const h = location.hash;
   if (h.startsWith('#/gif')) return 'gif';
   if (h.startsWith('#/mosaic')) return 'mosaic';
+  if (h.startsWith('#/collage')) return 'collage';
+  if (h.startsWith('#/annotate')) return 'annotate';
   return 'home';
 }
 
@@ -51,5 +57,10 @@ window.__sozai = {
   gifLoadFile: (f) => modules.gif.loadFile(f),
   mosaicLoadFile: (f) => modules.mosaic.loadFile(f),
   mosaicViewState: () => modules.mosaic.viewState(),
+  collageAddFiles: (fs) => modules.collage.addFiles(fs),
+  collageState: () => modules.collage.state(),
+  annotateLoadFile: (f) => modules.annotate.loadFile(f),
+  annotateState: () => modules.annotate.state(),
+  annotateObjAt: (i) => modules.annotate.objAt(i),
   state: () => ({ current }),
 };

@@ -1,5 +1,6 @@
-// モザイクツール(矩形/ブラシ × モザイク/黒塗り、Undo/Redo付き)
-import { $, toast, saveBlob, wireDrop, segGroup, goHome, baseName } from './ui.js';
+// モザイクツール(矩形/ブラシ × モザイク/黒塗り、Undo/Redo、ピンチズーム付き)
+import { $, toast, saveBlob, wireDrop, segGroup, goHome, baseName, fileToImage } from './ui.js';
+import { createPinchView } from './viewzoom.js';
 
 const M = {
   original: null,       // 元画像を保持するオフスクリーンcanvas
@@ -29,17 +30,14 @@ function blockSize() {
 /* ---------- 読み込み ---------- */
 
 async function loadFile(file) {
-  const url = URL.createObjectURL(file);
-  const img = new Image();
+  let im;
   try {
-    img.src = url;
-    await img.decode();
+    im = await fileToImage(file);
   } catch (e) {
-    URL.revokeObjectURL(url);
     toast('この画像は読み込めませんでした(対応形式: PNG/JPEG/WebP)', 4200);
     return;
   }
-  let w = img.naturalWidth, h = img.naturalHeight;
+  let w = im.w, h = im.h;
   const MAX_EDGE = 4096; // iPad Safariのcanvas面積制限対策
   let note = '';
   const long = Math.max(w, h);
@@ -52,8 +50,8 @@ async function loadFile(file) {
   M.original = document.createElement('canvas');
   M.original.width = w;
   M.original.height = h;
-  M.original.getContext('2d').drawImage(img, 0, 0, w, h);
-  URL.revokeObjectURL(url);
+  M.original.getContext('2d').drawImage(im.src, 0, 0, w, h);
+  im.release();
   M.w = w; M.h = h;
   M.ops = []; M.redoStack = []; M.dirty = false;
   M.fileName = file.name;
@@ -64,7 +62,7 @@ async function loadFile(file) {
   noteEl.hidden = !note;
   $('#mo-empty').hidden = true;
   $('#mo-edit').hidden = false;
-  resetView();
+  pinch.reset();
   renderAll();
   updateUndoButtons();
 }
@@ -185,7 +183,7 @@ function fillBlockAvg(d, rowW, sx, sy, ex, ey) {
   }
 }
 
-/* ---------- ポインタ操作(マウス/指/Pencil共通) ---------- */
+/* ---------- 座標変換・オーバーレイ ---------- */
 
 function imgPos(e) {
   const rect = overlay.getBoundingClientRect();
@@ -198,7 +196,6 @@ function dispToImg(v) {
   const rect = overlay.getBoundingClientRect();
   return v * (M.w / rect.width);
 }
-
 function accentColor() {
   return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2b6cb0';
 }
@@ -232,99 +229,8 @@ function drawOverlay() {
   }
 }
 
-/* ---------- ビュー変形(ピンチズーム/パン) ---------- */
+/* ---------- 描画ツール(ピンチズーム共通基盤に委譲) ---------- */
 
-const view = { s: 1, tx: 0, ty: 0 };
-const ZOOM_MAX = 8;
-
-function applyView() {
-  stage.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`;
-  $('#mo-zoom-label').textContent = Math.round(view.s * 100) + '%';
-  $('#mo-zoom-out').disabled = view.s <= 1;
-  $('#mo-zoom-in').disabled = view.s >= ZOOM_MAX;
-}
-function clampView() {
-  const w = wrap.clientWidth, h = wrap.clientHeight; // = 等倍時のステージサイズ
-  view.s = Math.min(ZOOM_MAX, Math.max(1, view.s));
-  view.tx = Math.min(0, Math.max(w - w * view.s, view.tx));
-  view.ty = Math.min(0, Math.max(h - h * view.s, view.ty));
-}
-function resetView() {
-  view.s = 1; view.tx = 0; view.ty = 0;
-  applyView();
-}
-// (cx,cy)=wrap内ローカル座標を不動点にして倍率をfactor倍する
-function zoomAt(factor, cx, cy) {
-  const px = (cx - view.tx) / view.s;
-  const py = (cy - view.ty) / view.s;
-  view.s = Math.min(ZOOM_MAX, Math.max(1, view.s * factor));
-  view.tx = cx - px * view.s;
-  view.ty = cy - py * view.s;
-  clampView();
-  applyView();
-}
-
-$('#mo-zoom-in').addEventListener('click', () => zoomAt(1.5, wrap.clientWidth / 2, wrap.clientHeight / 2));
-$('#mo-zoom-out').addEventListener('click', () => zoomAt(1 / 1.5, wrap.clientWidth / 2, wrap.clientHeight / 2));
-$('#mo-zoom-label').addEventListener('click', resetView);
-window.addEventListener('resize', () => { clampView(); applyView(); });
-
-// Ctrl(⌘)+ホイール=ズーム(トラックパッドのピンチ含む)、ズーム中の素のホイール=パン
-wrap.addEventListener('wheel', (e) => {
-  if (!M.original) return;
-  if (e.ctrlKey || e.metaKey) {
-    e.preventDefault();
-    const rect = wrap.getBoundingClientRect();
-    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    zoomAt(Math.exp(-dy * 0.0022), e.clientX - rect.left, e.clientY - rect.top);
-  } else if (view.s > 1) {
-    e.preventDefault();
-    view.tx -= e.deltaX;
-    view.ty -= e.deltaY;
-    clampView();
-    applyView();
-  }
-}, { passive: false });
-
-// Safariのページズームへのフォールバックを防ぐ
-['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
-  wrap.addEventListener(ev, (e) => e.preventDefault()));
-
-/* ---------- ポインタ操作(1本=描画 / 2本指=ピンチ・移動) ---------- */
-
-const pointers = new Map();  // pointerId -> {x, y, type}
-const spent = new Set();     // ジェスチャ後に残った指(描画に使わない)
-let gesture = null;          // {d0, m0, s0, tx0, ty0}
-
-function activeTouches() {
-  return [...pointers.entries()].filter(([, p]) => p.type === 'touch');
-}
-function startGesture() {
-  const t = activeTouches().slice(0, 2).map(([, p]) => p);
-  if (t.length < 2) return;
-  const rect = wrap.getBoundingClientRect();
-  gesture = {
-    d0: Math.max(10, Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y)),
-    m0: { x: (t[0].x + t[1].x) / 2 - rect.left, y: (t[0].y + t[1].y) / 2 - rect.top },
-    s0: view.s, tx0: view.tx, ty0: view.ty,
-  };
-}
-function updateGesture() {
-  if (!gesture) return;
-  const t = activeTouches().slice(0, 2).map(([, p]) => p);
-  if (t.length < 2) return;
-  const rect = wrap.getBoundingClientRect();
-  const d = Math.max(10, Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y));
-  const m = { x: (t[0].x + t[1].x) / 2 - rect.left, y: (t[0].y + t[1].y) / 2 - rect.top };
-  // ジェスチャ開始時に中点直下にあった点を、新しい中点直下に保つ
-  const px = (gesture.m0.x - gesture.tx0) / gesture.s0;
-  const py = (gesture.m0.y - gesture.ty0) / gesture.s0;
-  view.s = Math.min(ZOOM_MAX, Math.max(1, gesture.s0 * d / gesture.d0));
-  view.tx = m.x - px * view.s;
-  view.ty = m.y - py * view.s;
-  clampView();
-  applyView();
-}
 function cancelDrawing() {
   M.drawing = null;
   ovctx.clearRect(0, 0, M.w, M.h);
@@ -344,81 +250,41 @@ function finishDrawing() {
   }
 }
 
-wrap.addEventListener('pointerdown', (e) => {
-  if (!M.original) return;
-  if (e.target.closest('.zoom-ctrl')) return; // ズームボタンは通常のクリックに任せる
-  e.preventDefault();
-  try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* 合成イベント等 */ }
-  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-
-  if (e.pointerType === 'touch' && activeTouches().length === 2) {
-    // 2本目の指: Pencil描画中ならパームとして無視、指描画中なら破棄してジェスチャへ
-    if (M.drawing && M.drawing.ptype !== 'touch') return;
-    cancelDrawing();
-    startGesture();
-    return;
-  }
-  if (gesture || spent.has(e.pointerId) || M.drawing) return;
-
-  const p = imgPos(e);
-  if (M.mode === 'rect') {
-    M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'rect', sx: p[0], sy: p[1], ex: p[0], ey: p[1] };
-  } else {
-    M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'brush', pts: [p], r: Math.max(3, dispToImg(M.brushDisp / 2)) };
-  }
-  drawOverlay();
-});
-
-wrap.addEventListener('pointermove', (e) => {
-  if (pointers.has(e.pointerId)) {
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-  }
-  if (gesture) {
-    if (e.pointerType === 'touch') updateGesture();
-    return;
-  }
-  if (!M.drawing || e.pointerId !== M.drawing.id) return;
-  e.preventDefault();
-  const p = imgPos(e);
-  if (M.drawing.kind === 'rect') {
-    M.drawing.ex = p[0];
-    M.drawing.ey = p[1];
-  } else {
-    M.drawing.pts.push(p);
-  }
-  drawOverlay();
-});
-
-wrap.addEventListener('pointerup', (e) => {
-  const hadGesture = !!gesture;
-  const wasSpent = spent.has(e.pointerId);
-  pointers.delete(e.pointerId);
-  spent.delete(e.pointerId);
-  if (hadGesture) {
-    if (activeTouches().length >= 2) {
-      startGesture(); // 3本→2本など: 基準を取り直す
-    } else {
-      gesture = null;
-      activeTouches().forEach(([id]) => spent.add(id)); // 残った指では描画を始めない
-    }
-    return;
-  }
-  if (wasSpent) return;
-  if (M.drawing && e.pointerId === M.drawing.id) finishDrawing();
-});
-
-wrap.addEventListener('pointercancel', (e) => {
-  pointers.delete(e.pointerId);
-  spent.delete(e.pointerId);
-  if (gesture) {
-    if (activeTouches().length >= 2) startGesture();
-    else {
-      gesture = null;
-      activeTouches().forEach(([id]) => spent.add(id));
-    }
-    return;
-  }
-  if (M.drawing && e.pointerId === M.drawing.id) cancelDrawing();
+const pinch = createPinchView({
+  wrap, stage,
+  btnIn: $('#mo-zoom-in'), btnOut: $('#mo-zoom-out'), btnLabel: $('#mo-zoom-label'),
+  enabled: () => !!M.original,
+  tool: {
+    start(e) {
+      const p = imgPos(e);
+      if (M.mode === 'rect') {
+        M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'rect', sx: p[0], sy: p[1], ex: p[0], ey: p[1] };
+      } else {
+        M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'brush', pts: [p], r: Math.max(3, dispToImg(M.brushDisp / 2)) };
+      }
+      drawOverlay();
+    },
+    move(e) {
+      if (!M.drawing || e.pointerId !== M.drawing.id) return;
+      e.preventDefault();
+      const p = imgPos(e);
+      if (M.drawing.kind === 'rect') {
+        M.drawing.ex = p[0];
+        M.drawing.ey = p[1];
+      } else {
+        M.drawing.pts.push(p);
+      }
+      drawOverlay();
+    },
+    end(e) {
+      if (M.drawing && e.pointerId === M.drawing.id) finishDrawing();
+    },
+    cancel(e) {
+      if (M.drawing && e.pointerId === M.drawing.id) cancelDrawing();
+    },
+    activePointer: () => (M.drawing ? { id: M.drawing.id, isTouch: M.drawing.ptype === 'touch' } : null),
+    cancelActive: cancelDrawing,
+  },
 });
 
 /* ---------- 履歴 ---------- */
@@ -481,7 +347,7 @@ function reset() {
   M.ops = [];
   M.redoStack = [];
   M.dirty = false;
-  resetView();
+  pinch.reset();
   $('#mo-edit').hidden = true;
   $('#mo-empty').hidden = false;
   updateUndoButtons();
@@ -510,7 +376,7 @@ wireDrop($('#mo-drop'), $('#mo-input'), loadFile);
 
 export const mosaicApi = {
   loadFile,
-  viewState: () => ({ ...view }),
+  viewState: () => pinch.state(),
   canLeave() {
     return !M.dirty || confirm('編集内容を破棄してホームに戻りますか?');
   },
