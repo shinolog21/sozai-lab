@@ -15,6 +15,8 @@ const M = {
 
 const canvas = $('#mo-canvas');
 const overlay = $('#mo-overlay');
+const wrap = $('#mo-canvas-wrap');
+const stage = $('#mo-stage');
 const octx = canvas.getContext('2d', { willReadFrequently: true });
 const ovctx = overlay.getContext('2d');
 
@@ -62,6 +64,7 @@ async function loadFile(file) {
   noteEl.hidden = !note;
   $('#mo-empty').hidden = true;
   $('#mo-edit').hidden = false;
+  resetView();
   renderAll();
   updateUndoButtons();
 }
@@ -229,19 +232,151 @@ function drawOverlay() {
   }
 }
 
-overlay.addEventListener('pointerdown', (e) => {
-  if (M.drawing || !e.isPrimary || !M.original) return;
+/* ---------- ビュー変形(ピンチズーム/パン) ---------- */
+
+const view = { s: 1, tx: 0, ty: 0 };
+const ZOOM_MAX = 8;
+
+function applyView() {
+  stage.style.transform = `translate(${view.tx}px, ${view.ty}px) scale(${view.s})`;
+  $('#mo-zoom-label').textContent = Math.round(view.s * 100) + '%';
+  $('#mo-zoom-out').disabled = view.s <= 1;
+  $('#mo-zoom-in').disabled = view.s >= ZOOM_MAX;
+}
+function clampView() {
+  const w = wrap.clientWidth, h = wrap.clientHeight; // = 等倍時のステージサイズ
+  view.s = Math.min(ZOOM_MAX, Math.max(1, view.s));
+  view.tx = Math.min(0, Math.max(w - w * view.s, view.tx));
+  view.ty = Math.min(0, Math.max(h - h * view.s, view.ty));
+}
+function resetView() {
+  view.s = 1; view.tx = 0; view.ty = 0;
+  applyView();
+}
+// (cx,cy)=wrap内ローカル座標を不動点にして倍率をfactor倍する
+function zoomAt(factor, cx, cy) {
+  const px = (cx - view.tx) / view.s;
+  const py = (cy - view.ty) / view.s;
+  view.s = Math.min(ZOOM_MAX, Math.max(1, view.s * factor));
+  view.tx = cx - px * view.s;
+  view.ty = cy - py * view.s;
+  clampView();
+  applyView();
+}
+
+$('#mo-zoom-in').addEventListener('click', () => zoomAt(1.5, wrap.clientWidth / 2, wrap.clientHeight / 2));
+$('#mo-zoom-out').addEventListener('click', () => zoomAt(1 / 1.5, wrap.clientWidth / 2, wrap.clientHeight / 2));
+$('#mo-zoom-label').addEventListener('click', resetView);
+window.addEventListener('resize', () => { clampView(); applyView(); });
+
+// Ctrl(⌘)+ホイール=ズーム(トラックパッドのピンチ含む)、ズーム中の素のホイール=パン
+wrap.addEventListener('wheel', (e) => {
+  if (!M.original) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const rect = wrap.getBoundingClientRect();
+    const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    zoomAt(Math.exp(-dy * 0.0022), e.clientX - rect.left, e.clientY - rect.top);
+  } else if (view.s > 1) {
+    e.preventDefault();
+    view.tx -= e.deltaX;
+    view.ty -= e.deltaY;
+    clampView();
+    applyView();
+  }
+}, { passive: false });
+
+// Safariのページズームへのフォールバックを防ぐ
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+  wrap.addEventListener(ev, (e) => e.preventDefault()));
+
+/* ---------- ポインタ操作(1本=描画 / 2本指=ピンチ・移動) ---------- */
+
+const pointers = new Map();  // pointerId -> {x, y, type}
+const spent = new Set();     // ジェスチャ後に残った指(描画に使わない)
+let gesture = null;          // {d0, m0, s0, tx0, ty0}
+
+function activeTouches() {
+  return [...pointers.entries()].filter(([, p]) => p.type === 'touch');
+}
+function startGesture() {
+  const t = activeTouches().slice(0, 2).map(([, p]) => p);
+  if (t.length < 2) return;
+  const rect = wrap.getBoundingClientRect();
+  gesture = {
+    d0: Math.max(10, Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y)),
+    m0: { x: (t[0].x + t[1].x) / 2 - rect.left, y: (t[0].y + t[1].y) / 2 - rect.top },
+    s0: view.s, tx0: view.tx, ty0: view.ty,
+  };
+}
+function updateGesture() {
+  if (!gesture) return;
+  const t = activeTouches().slice(0, 2).map(([, p]) => p);
+  if (t.length < 2) return;
+  const rect = wrap.getBoundingClientRect();
+  const d = Math.max(10, Math.hypot(t[0].x - t[1].x, t[0].y - t[1].y));
+  const m = { x: (t[0].x + t[1].x) / 2 - rect.left, y: (t[0].y + t[1].y) / 2 - rect.top };
+  // ジェスチャ開始時に中点直下にあった点を、新しい中点直下に保つ
+  const px = (gesture.m0.x - gesture.tx0) / gesture.s0;
+  const py = (gesture.m0.y - gesture.ty0) / gesture.s0;
+  view.s = Math.min(ZOOM_MAX, Math.max(1, gesture.s0 * d / gesture.d0));
+  view.tx = m.x - px * view.s;
+  view.ty = m.y - py * view.s;
+  clampView();
+  applyView();
+}
+function cancelDrawing() {
+  M.drawing = null;
+  ovctx.clearRect(0, 0, M.w, M.h);
+}
+function finishDrawing() {
+  const d = M.drawing;
+  M.drawing = null;
+  ovctx.clearRect(0, 0, M.w, M.h);
+  if (d.kind === 'rect') {
+    const x = Math.min(d.sx, d.ex), y = Math.min(d.sy, d.ey);
+    const w = Math.abs(d.ex - d.sx), h = Math.abs(d.ey - d.sy);
+    const minSel = dispToImg(5); // 表示上5px未満は誤タップ扱い(ズーム中は画像上でより小さい選択も可)
+    if (w < minSel || h < minSel) return;
+    commit({ type: 'rect', x, y, w, h, effect: M.effect, bs: blockSize() });
+  } else {
+    commit({ type: 'brush', pts: d.pts, r: d.r, effect: M.effect, bs: blockSize() });
+  }
+}
+
+wrap.addEventListener('pointerdown', (e) => {
+  if (!M.original) return;
+  if (e.target.closest('.zoom-ctrl')) return; // ズームボタンは通常のクリックに任せる
   e.preventDefault();
-  try { overlay.setPointerCapture(e.pointerId); } catch (err) { /* 合成イベント等 */ }
+  try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* 合成イベント等 */ }
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+  if (e.pointerType === 'touch' && activeTouches().length === 2) {
+    // 2本目の指: Pencil描画中ならパームとして無視、指描画中なら破棄してジェスチャへ
+    if (M.drawing && M.drawing.ptype !== 'touch') return;
+    cancelDrawing();
+    startGesture();
+    return;
+  }
+  if (gesture || spent.has(e.pointerId) || M.drawing) return;
+
   const p = imgPos(e);
   if (M.mode === 'rect') {
-    M.drawing = { id: e.pointerId, kind: 'rect', sx: p[0], sy: p[1], ex: p[0], ey: p[1] };
+    M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'rect', sx: p[0], sy: p[1], ex: p[0], ey: p[1] };
   } else {
-    M.drawing = { id: e.pointerId, kind: 'brush', pts: [p], r: Math.max(3, dispToImg(M.brushDisp / 2)) };
+    M.drawing = { id: e.pointerId, ptype: e.pointerType, kind: 'brush', pts: [p], r: Math.max(3, dispToImg(M.brushDisp / 2)) };
   }
   drawOverlay();
 });
-overlay.addEventListener('pointermove', (e) => {
+
+wrap.addEventListener('pointermove', (e) => {
+  if (pointers.has(e.pointerId)) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+  }
+  if (gesture) {
+    if (e.pointerType === 'touch') updateGesture();
+    return;
+  }
   if (!M.drawing || e.pointerId !== M.drawing.id) return;
   e.preventDefault();
   const p = imgPos(e);
@@ -253,23 +388,37 @@ overlay.addEventListener('pointermove', (e) => {
   }
   drawOverlay();
 });
-overlay.addEventListener('pointerup', (e) => {
-  if (!M.drawing || e.pointerId !== M.drawing.id) return;
-  const d = M.drawing;
-  M.drawing = null;
-  ovctx.clearRect(0, 0, M.w, M.h);
-  if (d.kind === 'rect') {
-    const x = Math.min(d.sx, d.ex), y = Math.min(d.sy, d.ey);
-    const w = Math.abs(d.ex - d.sx), h = Math.abs(d.ey - d.sy);
-    if (w < 4 || h < 4) return; // 誤タップは無視
-    commit({ type: 'rect', x, y, w, h, effect: M.effect, bs: blockSize() });
-  } else {
-    commit({ type: 'brush', pts: d.pts, r: d.r, effect: M.effect, bs: blockSize() });
+
+wrap.addEventListener('pointerup', (e) => {
+  const hadGesture = !!gesture;
+  const wasSpent = spent.has(e.pointerId);
+  pointers.delete(e.pointerId);
+  spent.delete(e.pointerId);
+  if (hadGesture) {
+    if (activeTouches().length >= 2) {
+      startGesture(); // 3本→2本など: 基準を取り直す
+    } else {
+      gesture = null;
+      activeTouches().forEach(([id]) => spent.add(id)); // 残った指では描画を始めない
+    }
+    return;
   }
+  if (wasSpent) return;
+  if (M.drawing && e.pointerId === M.drawing.id) finishDrawing();
 });
-overlay.addEventListener('pointercancel', () => {
-  M.drawing = null;
-  ovctx.clearRect(0, 0, M.w, M.h);
+
+wrap.addEventListener('pointercancel', (e) => {
+  pointers.delete(e.pointerId);
+  spent.delete(e.pointerId);
+  if (gesture) {
+    if (activeTouches().length >= 2) startGesture();
+    else {
+      gesture = null;
+      activeTouches().forEach(([id]) => spent.add(id));
+    }
+    return;
+  }
+  if (M.drawing && e.pointerId === M.drawing.id) cancelDrawing();
 });
 
 /* ---------- 履歴 ---------- */
@@ -332,6 +481,7 @@ function reset() {
   M.ops = [];
   M.redoStack = [];
   M.dirty = false;
+  resetView();
   $('#mo-edit').hidden = true;
   $('#mo-empty').hidden = false;
   updateUndoButtons();
@@ -360,6 +510,7 @@ wireDrop($('#mo-drop'), $('#mo-input'), loadFile);
 
 export const mosaicApi = {
   loadFile,
+  viewState: () => ({ ...view }),
   canLeave() {
     return !M.dirty || confirm('編集内容を破棄してホームに戻りますか?');
   },

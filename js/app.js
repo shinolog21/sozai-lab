@@ -50,5 +50,6 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 window.__sozai = {
   gifLoadFile: (f) => modules.gif.loadFile(f),
   mosaicLoadFile: (f) => modules.mosaic.loadFile(f),
+  mosaicViewState: () => modules.mosaic.viewState(),
   state: () => ({ current }),
 };

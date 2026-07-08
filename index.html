@@ -181,9 +181,17 @@
     <section id="mo-edit" hidden>
       <p class="hint" id="mo-note" hidden></p>
       <div class="canvas-wrap" id="mo-canvas-wrap">
-        <canvas id="mo-canvas"></canvas>
-        <canvas id="mo-overlay"></canvas>
+        <div class="stage" id="mo-stage">
+          <canvas id="mo-canvas"></canvas>
+          <canvas id="mo-overlay"></canvas>
+        </div>
+        <div class="zoom-ctrl" id="mo-zoom">
+          <button id="mo-zoom-out" type="button" aria-label="縮小">−</button>
+          <button id="mo-zoom-label" type="button" aria-label="表示倍率をリセット">100%</button>
+          <button id="mo-zoom-in" type="button" aria-label="拡大">＋</button>
+        </div>
       </div>
+      <p class="hint"><span class="touch-only">2本指でピンチ拡大・移動できます(拡大すると細かい部分を狙えます)</span><span class="pc-only">Ctrl(⌘)+ホイールで拡大、拡大中はホイールで移動できます</span></p>
       <div class="toolpanel">
         <div class="setrow">
           <span class="setlabel">モード</span>

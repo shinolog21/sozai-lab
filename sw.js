@@ -1,5 +1,5 @@
 // 素材ラボ Service Worker — アプリシェルをキャッシュしてオフライン動作させる
-const VERSION = 'sozai-lab-v1';
+const VERSION = 'sozai-lab-v2';
 const ASSETS = [
   './',
   './index.html',

@@ -3,7 +3,7 @@
 記事素材を端末内だけでサッと加工するWebアプリ(PWA)。画像・動画は外部にアップロードされません。
 
 - 公開URL: https://shinolog21.github.io/sozai-lab/
-- 機能: **動画→GIF生成**(範囲指定・幅/fps設定・実サイズ表示)/ **モザイク**(矩形・ブラシ × モザイク・黒塗り、Undo/Redo)
+- 機能: **動画→GIF生成**(範囲指定・幅/fps設定・実サイズ表示)/ **モザイク**(矩形・ブラシ × モザイク・黒塗り、Undo/Redo、2本指ピンチズーム・移動 / PCはCtrl+ホイール)
 - 対応: iPad Safari / PC Chrome・Edge・Safari。マウス・指・Apple Pencil対応(Pointer Events)
 
 ## 構成
