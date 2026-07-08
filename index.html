@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>素材ラボ</title>
+<meta name="description" content="動画からGIF作成・画像モザイク。すべて端末内で処理する記事素材加工ツール">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#eef2f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f151c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="./icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="素材ラボ">
+<link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+<!-- ================= ホーム ================= -->
+<main id="view-home" class="view">
+  <div class="wrap">
+    <header class="home-head">
+      <h1 class="app-title">素材ラボ</h1>
+      <p class="tagline">記事素材を、この端末の中だけでサッと加工。</p>
+    </header>
+    <nav class="tools" aria-label="ツール">
+      <a class="tool" href="#/gif">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M7 5.5v13l11-6.5z" fill="currentColor"/></svg>
+        </span>
+        <span>
+          <span class="tool-name">動画→GIF</span>
+          <span class="tool-desc">動画から記事用のGIFアニメを作る</span>
+        </span>
+      </a>
+      <a class="tool" href="#/mosaic">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><g fill="currentColor"><rect x="4" y="4" width="7.2" height="7.2"/><rect x="12.8" y="4" width="7.2" height="7.2" opacity=".5"/><rect x="4" y="12.8" width="7.2" height="7.2" opacity=".5"/><rect x="12.8" y="12.8" width="7.2" height="7.2"/></g></svg>
+        </span>
+        <span>
+          <span class="tool-name">モザイク</span>
+          <span class="tool-desc">画像の見せたくない部分を隠す</span>
+        </span>
+      </a>
+      <div class="tool off" aria-disabled="true">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h8"/></g></svg>
+        </span>
+        <span>
+          <span class="tool-name">コラージュ <small>— 今後追加</small></span>
+        </span>
+      </div>
+      <div class="tool off" aria-disabled="true">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 19l1.5-4.5L16 5l3 3-9.5 9.5z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        </span>
+        <span>
+          <span class="tool-name">注釈 <small>— 今後追加</small></span>
+        </span>
+      </div>
+    </nav>
+    <p class="local-note">画像・動画は端末の外にアップロードされません</p>
+  </div>
+</main>
+
+<!-- ================= 動画→GIF ================= -->
+<main id="view-gif" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>動画→GIF</h1>
+      <span class="appbar-right"></span>
+    </header>
+
+    <!-- 読み込み前 -->
+    <section id="gif-empty">
+      <div class="drop" id="gif-drop" role="button" tabindex="0" aria-label="動画を選択">
+        <b>動画をここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
+        <small>iPhone/iPadの画面収録・カメラ動画(MP4/MOV)</small>
+      </div>
+      <input type="file" id="gif-input" accept="video/*,.mov,.mp4" hidden>
+    </section>
+
+    <!-- 範囲と設定 -->
+    <section id="gif-edit" hidden>
+      <div class="video-box">
+        <video id="gif-video" muted playsinline preload="auto"></video>
+      </div>
+      <div class="range-wrap">
+        <div class="range-track" id="gif-track">
+          <div class="range-sel" id="gif-sel"></div>
+          <button class="range-handle" id="gif-h-start" type="button" aria-label="開始位置"></button>
+          <button class="range-handle" id="gif-h-end" type="button" aria-label="終了位置"></button>
+        </div>
+        <div class="range-info">
+          <span class="num" id="gif-time-label">0:00.0 – 0:00.0</span>
+          <span class="num" id="gif-span-label">0.0秒</span>
+        </div>
+        <div class="range-warn chip warn" id="gif-warn" hidden>10秒を超えるとファイルが大きくなります</div>
+      </div>
+      <div class="setrow">
+        <button class="btn-mini sub" id="gif-preview-btn" type="button">▶ 選択範囲を再生</button>
+      </div>
+      <div class="setrow">
+        <span class="setlabel">幅</span>
+        <span class="chips" id="gif-width-chips" role="group" aria-label="出力幅">
+          <button class="chip-btn" data-w="240" type="button">240</button>
+          <button class="chip-btn" data-w="320" type="button">320</button>
+          <button class="chip-btn" data-w="480" type="button">480</button>
+          <button class="chip-btn" data-w="640" type="button">640</button>
+          <button class="chip-btn" data-w="custom" type="button">自由</button>
+        </span>
+        <input type="number" id="gif-width-custom" class="numinput" min="100" max="1280" step="10" value="480" hidden aria-label="出力幅(px)">
+      </div>
+      <div class="setrow">
+        <span class="setlabel">fps</span>
+        <span class="chips" id="gif-fps-chips" role="group" aria-label="フレームレート">
+          <button class="chip-btn" data-fps="5" type="button">5</button>
+          <button class="chip-btn on" data-fps="10" type="button">10</button>
+          <button class="chip-btn" data-fps="15" type="button">15</button>
+        </span>
+        <span class="estimate num" id="gif-estimate"></span>
+      </div>
+      <div class="btncol">
+        <button id="gif-run" type="button">GIFを生成</button>
+        <button class="sub" id="gif-change-video" type="button">別の動画を読み込む</button>
+      </div>
+    </section>
+
+    <!-- 生成中 -->
+    <section id="gif-busy" hidden>
+      <div class="busy-box">
+        <p id="gif-busy-text">準備中…</p>
+        <div class="progress"><div class="bar" id="gif-bar"></div></div>
+        <button class="sub" id="gif-cancel" type="button">キャンセル</button>
+      </div>
+    </section>
+
+    <!-- 生成後 -->
+    <section id="gif-result" hidden>
+      <div class="result-box">
+        <img id="gif-out" alt="生成されたGIF">
+        <div class="size-row">
+          <b class="num" id="gif-size"></b>
+          <span class="chip" id="gif-size-chip"></span>
+        </div>
+        <p class="hint" id="gif-size-hint" hidden>幅やfpsを下げるか、範囲を短くするとサイズを抑えられます</p>
+      </div>
+      <div class="btncol">
+        <button id="gif-save" type="button">保存する</button>
+        <button class="sub" id="gif-redo" type="button">設定を変えて作り直す</button>
+        <button class="ghost" id="gif-new" type="button">別の動画を読み込む</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= モザイク ================= -->
+<main id="view-mosaic" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>モザイク</h1>
+      <span class="appbar-right">
+        <button class="iconbtn" id="mo-undo" type="button" aria-label="元に戻す" disabled>↺</button>
+        <button class="iconbtn" id="mo-redo" type="button" aria-label="やり直す" disabled>↻</button>
+      </span>
+    </header>
+
+    <!-- 読み込み前 -->
+    <section id="mo-empty">
+      <div class="drop" id="mo-drop" role="button" tabindex="0" aria-label="画像を選択">
+        <b>画像をここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
+        <small>スクショ・写真(PNG/JPEG/WebP)</small>
+      </div>
+      <input type="file" id="mo-input" accept="image/*" hidden>
+    </section>
+
+    <!-- 編集 -->
+    <section id="mo-edit" hidden>
+      <p class="hint" id="mo-note" hidden></p>
+      <div class="canvas-wrap" id="mo-canvas-wrap">
+        <canvas id="mo-canvas"></canvas>
+        <canvas id="mo-overlay"></canvas>
+      </div>
+      <div class="toolpanel">
+        <div class="setrow">
+          <span class="setlabel">モード</span>
+          <span class="seg" id="mo-mode" role="group" aria-label="選択モード">
+            <button class="seg-btn on" data-mode="rect" type="button">矩形選択</button>
+            <button class="seg-btn" data-mode="brush" type="button">ブラシ</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">種類</span>
+          <span class="seg" id="mo-effect" role="group" aria-label="効果の種類">
+            <button class="seg-btn on" data-effect="mosaic" type="button">モザイク</button>
+            <button class="seg-btn" data-effect="black" type="button">黒塗り</button>
+          </span>
+        </div>
+        <div class="setrow" id="mo-strength-row">
+          <span class="setlabel">強さ</span>
+          <span class="seg" id="mo-strength" role="group" aria-label="モザイクの強さ">
+            <button class="seg-btn" data-strength="weak" type="button">弱</button>
+            <button class="seg-btn on" data-strength="mid" type="button">中</button>
+            <button class="seg-btn" data-strength="strong" type="button">強</button>
+          </span>
+        </div>
+        <div class="setrow" id="mo-brush-row" hidden>
+          <span class="setlabel">太さ</span>
+          <input type="range" id="mo-brush-size" min="14" max="80" value="32" aria-label="ブラシの太さ">
+          <span class="brush-dot-wrap"><span class="brush-dot" id="mo-brush-dot"></span></span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">保存形式</span>
+          <span class="seg" id="mo-format" role="group" aria-label="保存形式">
+            <button class="seg-btn on" data-format="png" type="button">PNG</button>
+            <button class="seg-btn" data-format="jpeg" type="button">JPEG</button>
+          </span>
+        </div>
+        <div class="btncol">
+          <button id="mo-save" type="button">保存する</button>
+          <button class="ghost" id="mo-new" type="button">別の画像を読み込む</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script type="module" src="./js/app.js"></script>
+</body>
+</html>
