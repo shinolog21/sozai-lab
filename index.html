@@ -58,7 +58,25 @@
         </span>
         <span>
           <span class="tool-name">注釈</span>
-          <span class="tool-desc">矢印・枠・文字で説明を書き込む</span>
+          <span class="tool-desc">矢印・枠・文字で説明を書き込む(PDF対応)</span>
+        </span>
+      </a>
+      <a class="tool" href="#/convert">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 9a8 8 0 0 1 14-3.5"/><path d="M18 2v4h-4"/><path d="M20 15a8 8 0 0 1-14 3.5"/><path d="M6 22v-4h4"/></g></svg>
+        </span>
+        <span>
+          <span class="tool-name">変換・圧縮</span>
+          <span class="tool-desc">画像・PDFをまとめてリサイズ・変換</span>
+        </span>
+      </a>
+      <a class="tool" href="#/pdf">
+        <span class="tool-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 2h9l5 5v15H6z"/><path d="M15 2v5h5"/><path d="M9 13h6M9 17h6"/></g></svg>
+        </span>
+        <span>
+          <span class="tool-name">PDF</span>
+          <span class="tool-desc">結合・分割・圧縮</span>
         </span>
       </a>
     </nav>
@@ -319,14 +337,19 @@
     </header>
 
     <section id="an-empty">
-      <div class="drop" id="an-drop" role="button" tabindex="0" aria-label="画像を選択">
-        <b>画像をここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
-        <small>スクショ・写真(PNG/JPEG/WebP)</small>
+      <div class="drop" id="an-drop" role="button" tabindex="0" aria-label="画像またはPDFを選択">
+        <b>画像・PDFをここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
+        <small>スクショ・写真(PNG/JPEG/WebP)・PDF</small>
       </div>
-      <input type="file" id="an-input" accept="image/*" hidden>
+      <input type="file" id="an-input" accept="image/*,.pdf,application/pdf" hidden>
     </section>
 
     <section id="an-edit" hidden>
+      <div class="pagenav" id="an-pagenav" hidden>
+        <button class="iconbtn" id="an-prev" type="button" aria-label="前のページ">‹</button>
+        <span class="num" id="an-page-label">1 / 1</span>
+        <button class="iconbtn" id="an-next" type="button" aria-label="次のページ">›</button>
+      </div>
       <div class="canvas-wrap" id="an-canvas-wrap">
         <div class="stage" id="an-stage">
           <canvas id="an-canvas"></canvas>
@@ -389,7 +412,124 @@
         </div>
         <div class="btncol">
           <button id="an-save" type="button">保存する</button>
+          <button class="ghost" id="an-savepage" type="button" hidden>このページを画像で保存</button>
           <button class="ghost" id="an-new" type="button">別の画像を読み込む</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= 変換・圧縮 ================= -->
+<main id="view-convert" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>変換・圧縮</h1>
+      <span class="appbar-right"></span>
+    </header>
+    <section>
+      <div class="drop" id="cn-drop" role="button" tabindex="0" aria-label="ファイルを選択">
+        <b>画像・PDFをここにドロップ<span class="pc-only"> / </span><span class="touch-only">タップ</span><span class="pc-only">クリック</span>して選択</b>
+        <small>複数まとめてOK(JPEG/PNG/WebP/PDF)</small>
+      </div>
+      <input type="file" id="cn-input" accept="image/*,.pdf,application/pdf" multiple hidden>
+      <p class="hint" id="cn-empty-note">PDFは各ページが画像(JPEG/PNG)になります</p>
+      <div class="cn-list" id="cn-list"></div>
+      <div class="toolpanel">
+        <div class="setrow" style="margin-top:0">
+          <span class="setlabel">長辺上限</span>
+          <span class="seg" id="cn-edge" role="group" aria-label="長辺の上限">
+            <button class="seg-btn" data-edge="0" type="button">そのまま</button>
+            <button class="seg-btn" data-edge="2400" type="button">2400</button>
+            <button class="seg-btn on" data-edge="1600" type="button">1600</button>
+            <button class="seg-btn" data-edge="1200" type="button">1200</button>
+            <button class="seg-btn" data-edge="800" type="button">800</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">形式</span>
+          <span class="seg" id="cn-format" role="group" aria-label="出力形式">
+            <button class="seg-btn on" data-format="auto" type="button">自動</button>
+            <button class="seg-btn" data-format="jpeg" type="button">JPEG</button>
+            <button class="seg-btn" data-format="png" type="button">PNG</button>
+            <button class="seg-btn" data-format="webp" id="cn-fmt-webp" type="button" hidden>WebP</button>
+          </span>
+          <span class="seg" id="cn-quality" role="group" aria-label="画質">
+            <button class="seg-btn" data-quality="high" type="button">高</button>
+            <button class="seg-btn on" data-quality="mid" type="button">中</button>
+            <button class="seg-btn" data-quality="low" type="button">低</button>
+          </span>
+        </div>
+        <div class="setrow">
+          <span class="setlabel">PDF範囲</span>
+          <input type="text" id="cn-range" class="numinput" style="width:11em" placeholder="例: 1-3,5 (空欄=全ページ)">
+        </div>
+        <div class="progress" id="cn-prog"><div class="bar" id="cn-bar"></div></div>
+        <p class="ptext" id="cn-prog-text"></p>
+        <div class="btncol">
+          <button id="cn-run" type="button" disabled>変換する</button>
+          <button class="sub" id="cn-cancel" type="button" hidden>キャンセル</button>
+          <button class="sub" id="cn-saveall" type="button" hidden>まとめて保存</button>
+          <button class="ghost" id="cn-clear" type="button">クリア</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ================= PDF ================= -->
+<main id="view-pdf" class="view" hidden>
+  <div class="wrap">
+    <header class="appbar">
+      <a class="back" href="#/">‹ ホーム</a>
+      <h1>PDF</h1>
+      <span class="appbar-right"><span class="count-badge num" id="pd-count"></span></span>
+    </header>
+    <section id="pd-dropzone">
+      <div class="btnrow" style="margin-bottom:12px">
+        <button class="btn-mini" id="pd-addbtn" type="button">＋ PDFを追加(複数可)</button>
+        <span class="hint" style="margin:0" id="pd-empty-note">ページをタップして選択 → 抽出。ドラッグ&ドロップでも追加できます</span>
+      </div>
+      <input type="file" id="pd-input" accept=".pdf,application/pdf" multiple hidden>
+      <div id="pd-files"></div>
+      <div class="toolpanel">
+        <div class="setrow" style="margin-top:0">
+          <span class="sel-label" id="pd-selinfo">0ページ選択中</span>
+          <button class="btn-mini" id="pd-selall" type="button">全選択</button>
+          <button class="btn-mini" id="pd-selnone" type="button">解除</button>
+        </div>
+        <div class="btncol" style="margin-top:12px">
+          <button id="pd-extract" type="button" disabled>選択ページを抽出して保存</button>
+          <button class="sub" id="pd-merge" type="button" disabled>すべて結合して保存</button>
+        </div>
+        <div class="setrow" style="margin-top:18px">
+          <span class="setlabel">圧縮</span>
+          <span class="seg" id="pd-cmode" role="group" aria-label="圧縮モード">
+            <button class="seg-btn on" data-cmode="light" type="button">軽量化</button>
+            <button class="seg-btn" data-cmode="image" type="button">画像化</button>
+          </span>
+        </div>
+        <div class="setrow" id="pd-imgopts" hidden>
+          <span class="setlabel">解像度</span>
+          <span class="seg" id="pd-dpi" role="group" aria-label="解像度">
+            <button class="seg-btn" data-dpi="144" type="button">きれい</button>
+            <button class="seg-btn on" data-dpi="96" type="button">標準</button>
+            <button class="seg-btn" data-dpi="72" type="button">小さめ</button>
+          </span>
+          <span class="seg" id="pd-cq" role="group" aria-label="画質">
+            <button class="seg-btn" data-cq="high" type="button">高</button>
+            <button class="seg-btn on" data-cq="mid" type="button">中</button>
+            <button class="seg-btn" data-cq="low" type="button">低</button>
+          </span>
+        </div>
+        <p class="hint">軽量化=文字を保ったまま再保存(効果は控えめ)。画像化=各ページを画像に変換(効果大・文字選択は不可に)</p>
+        <div class="progress" id="pd-prog"><div class="bar" id="pd-bar"></div></div>
+        <p class="ptext" id="pd-prog-text"></p>
+        <div class="btncol">
+          <button class="sub" id="pd-compress" type="button" disabled>圧縮して保存</button>
+          <button class="sub" id="pd-cancel" type="button" hidden>キャンセル</button>
+          <button class="ghost" id="pd-clear" type="button">すべてクリア</button>
         </div>
       </div>
     </section>

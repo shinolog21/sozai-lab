@@ -2,10 +2,14 @@
 // 描いた後もタップで選択して移動・端点/角の変形・文字打ち直し・削除ができる。
 import { $, toast, saveBlob, wireDrop, segGroup, goHome, baseName, fileToImage } from './ui.js';
 import { createPinchView } from './viewzoom.js';
+import { loadPdfLibs, openPdf, renderPageToCanvas } from './pdfvendor.js';
 
 const A = {
   base: null, w: 0, h: 0,
   fileName: '',
+  // PDFモード
+  isPdf: false, srcBytes: null, doc: null,
+  pageIdx: 0, pageCount: 1, pageStore: [], pageLoading: false,
   objs: [],
   history: [], future: [],   // objsのJSONスナップショット
   tool: 'arrow',
@@ -36,14 +40,31 @@ let idSeq = 1;
 
 /* ---------- 読み込み ---------- */
 
+function clearPdfState() {
+  if (A.doc) { try { A.doc.destroy(); } catch (e) { /* noop */ } }
+  A.isPdf = false;
+  A.srcBytes = null;
+  A.doc = null;
+  A.pageIdx = 0;
+  A.pageCount = 1;
+  A.pageStore = [];
+  $('#an-pagenav').hidden = true;
+  $('#an-savepage').hidden = true;
+}
+
 async function loadFile(file) {
+  if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+    await loadPdf(file);
+    return;
+  }
   let im;
   try {
     im = await fileToImage(file);
   } catch (e) {
-    toast('この画像は読み込めませんでした(対応形式: PNG/JPEG/WebP)', 4200);
+    toast('この画像は読み込めませんでした(対応形式: PNG/JPEG/WebP/PDF)', 4200);
     return;
   }
+  clearPdfState();
   let w = im.w, h = im.h;
   const MAX_EDGE = 4096;
   const long = Math.max(w, h);
@@ -67,6 +88,136 @@ async function loadFile(file) {
   pinch.reset();
   render();
   updateUI();
+}
+
+/* ---------- PDFモード ---------- */
+
+async function loadPdf(file) {
+  try {
+    await loadPdfLibs();
+  } catch (e) {
+    toast(e.message, 4200);
+    return;
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let doc;
+  try {
+    doc = await openPdf(bytes.slice());
+  } catch (e) {
+    toast('このPDFは開けませんでした(パスワード付き等)', 4200);
+    return;
+  }
+  clearPdfState();
+  A.isPdf = true;
+  A.srcBytes = bytes;
+  A.doc = doc;
+  A.pageCount = doc.numPages;
+  A.pageStore = new Array(doc.numPages);
+  A.objs = []; A.history = []; A.future = [];
+  A.sel = null; A.drag = null; A.dirty = false;
+  A.fileName = file.name;
+  closeTextEditor(true);
+  $('#an-empty').hidden = true;
+  $('#an-edit').hidden = false;
+  $('#an-pagenav').hidden = doc.numPages <= 1;
+  $('#an-savepage').hidden = false;
+  await openPage(0);
+}
+
+function storeCurrentPage() {
+  if (!A.isPdf) return;
+  A.pageStore[A.pageIdx] = { objs: A.objs, history: A.history, future: A.future, w: A.w, h: A.h };
+}
+
+async function openPage(i) {
+  A.pageLoading = true;
+  updatePageNav();
+  try {
+    const page = await A.doc.getPage(i + 1);
+    const cv = await renderPageToCanvas(page, 1600, 4096);
+    A.pageIdx = i;
+    A.base = cv;
+    A.w = cv.width; A.h = cv.height;
+    canvas.width = A.w; canvas.height = A.h;
+    overlay.width = A.w; overlay.height = A.h;
+    const st = A.pageStore[i];
+    A.objs = st ? st.objs : [];
+    A.history = st ? st.history : [];
+    A.future = st ? st.future : [];
+    A.sel = null; A.drag = null;
+    pinch.reset();
+    render();
+    updateUI();
+  } catch (e) {
+    toast('ページの表示に失敗しました', 3600);
+  }
+  A.pageLoading = false;
+  updatePageNav();
+}
+
+async function gotoPage(i) {
+  if (!A.isPdf || A.pageLoading || i < 0 || i >= A.pageCount || i === A.pageIdx) return;
+  commitTextEditor();
+  storeCurrentPage();
+  await openPage(i);
+}
+
+function updatePageNav() {
+  $('#an-page-label').textContent = `${A.pageIdx + 1} / ${A.pageCount}`;
+  $('#an-prev').disabled = A.pageLoading || A.pageIdx === 0;
+  $('#an-next').disabled = A.pageLoading || A.pageIdx >= A.pageCount - 1;
+}
+
+// 注釈をページに焼き込んでPDFとして書き出す
+async function savePdf() {
+  commitTextEditor();
+  A.sel = null;
+  renderSel();
+  storeCurrentPage();
+  const { PDFDocument, degrees } = window.PDFLib;
+  const pdfDoc = await PDFDocument.load(A.srcBytes);
+  const pages = pdfDoc.getPages();
+  let annotated = 0;
+  for (let i = 0; i < A.pageCount; i++) {
+    const st = A.pageStore[i];
+    if (!st || !st.objs.length) continue;
+    annotated++;
+    const ov = document.createElement('canvas');
+    ov.width = st.w; ov.height = st.h;
+    const c = ov.getContext('2d');
+    for (const o of st.objs) drawObj(c, o);
+    const p = pages[i];
+    const rot = ((p.getRotation().angle % 360) + 360) % 360;
+    if (rot === 0) {
+      const blob = await new Promise((r) => ov.toBlob(r, 'image/png'));
+      const png = await pdfDoc.embedPng(await blob.arrayBuffer());
+      p.drawImage(png, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
+    } else {
+      // 回転ページ: 表示見た目どおりに背景+注釈を合成し、回転なしの画像ページに置き換える
+      const page = await A.doc.getPage(i + 1);
+      const baseCv = await renderPageToCanvas(page, Math.max(st.w, st.h), 4096);
+      const comp = document.createElement('canvas');
+      comp.width = st.w; comp.height = st.h;
+      const cc = comp.getContext('2d');
+      cc.drawImage(baseCv, 0, 0, st.w, st.h);
+      cc.drawImage(ov, 0, 0);
+      const jb = await new Promise((r) => comp.toBlob(r, 'image/jpeg', 0.87));
+      const jpg = await pdfDoc.embedJpg(await jb.arrayBuffer());
+      const dispW = rot === 90 || rot === 270 ? p.getHeight() : p.getWidth();
+      const dispH = rot === 90 || rot === 270 ? p.getWidth() : p.getHeight();
+      p.setRotation(degrees(0));
+      p.setSize(dispW, dispH);
+      p.drawImage(jpg, { x: 0, y: 0, width: dispW, height: dispH });
+    }
+  }
+  if (!annotated) { toast('注釈がまだありません'); return; }
+  const bytes = await pdfDoc.save();
+  const blob = new Blob([bytes], { type: 'application/pdf' });
+  const r = await saveBlob(blob, baseName(A.fileName) + '_annot.pdf');
+  if (r === 'cancelled') return;
+  A.dirty = false;
+  toast(`保存しました(注釈${annotated}ページ / ${A.pageCount}ページ)`);
+  setTimeout(() => { reset(); goHome(); }, 600);
 }
 
 /* ---------- 履歴 ---------- */
@@ -547,6 +698,7 @@ function reset() {
   A.base = null;
   A.objs = []; A.history = []; A.future = [];
   A.sel = null; A.drag = null; A.dirty = false;
+  clearPdfState();
   closeTextEditor(true);
   pinch.reset();
   $('#an-edit').hidden = true;
@@ -560,6 +712,10 @@ $('#an-new').addEventListener('click', () => {
 
 $('#an-save').addEventListener('click', () => {
   if (!A.base) return;
+  if (A.isPdf) {
+    savePdf().catch((e) => toast('保存に失敗しました: ' + (e && e.message ? e.message : e), 4200));
+    return;
+  }
   commitTextEditor();
   A.sel = null;
   renderSel();
@@ -575,11 +731,30 @@ $('#an-save').addEventListener('click', () => {
   }, type, 0.9);
 });
 
+$('#an-savepage').addEventListener('click', () => {
+  if (!A.base) return;
+  commitTextEditor();
+  A.sel = null;
+  renderSel();
+  canvas.toBlob(async (blob) => {
+    if (!blob) { toast('書き出しに失敗しました'); return; }
+    const r = await saveBlob(blob, `${baseName(A.fileName)}_p${A.pageIdx + 1}_annot.png`);
+    if (r !== 'cancelled') toast('このページを画像で保存しました');
+  }, 'image/png');
+});
+
+$('#an-prev').addEventListener('click', () => gotoPage(A.pageIdx - 1));
+$('#an-next').addEventListener('click', () => gotoPage(A.pageIdx + 1));
+
 wireDrop($('#an-drop'), $('#an-input'), loadFile);
 
 export const annotateApi = {
   loadFile,
-  state: () => ({ objs: A.objs.length, sel: A.sel, tool: A.tool, types: A.objs.map((o) => o.type) }),
+  gotoPage,
+  state: () => ({
+    objs: A.objs.length, sel: A.sel, tool: A.tool, types: A.objs.map((o) => o.type),
+    isPdf: A.isPdf, pageIdx: A.pageIdx, pageCount: A.pageCount,
+  }),
   objAt: (i) => JSON.parse(JSON.stringify(A.objs[i] || null)),
   canLeave() {
     return !A.dirty || confirm('編集内容を破棄してホームに戻りますか?');

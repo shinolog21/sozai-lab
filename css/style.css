@@ -258,6 +258,49 @@ input[type="range"]{flex:1;min-width:120px;accent-color:var(--accent)}
 .canvas-wrap.co{touch-action:none}
 #co-canvas{width:100%;height:auto;display:block}
 
+/* ---------- 変換・圧縮 / PDF ---------- */
+.ptext{color:var(--muted);font-size:12.5px;min-height:1.2em;margin:6px 0 0}
+.btnrow{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cn-list{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.cn-row{
+  display:flex;align-items:center;gap:10px;
+  background:var(--card);border:1px solid var(--line);border-radius:11px;padding:9px 12px;
+  font-size:13px;
+}
+.cn-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cn-name small{color:var(--bad);font-size:11px}
+.cn-size{flex:none;color:var(--muted);font-size:12px}
+.cn-row .iconbtn{width:32px;height:32px;font-size:13px}
+.pagenav{
+  display:flex;align-items:center;justify-content:center;gap:14px;
+  margin-bottom:10px;font-size:13.5px;font-weight:700;
+}
+.pd-file{
+  background:var(--card);border:1px solid var(--line);border-radius:13px;
+  padding:12px;margin-bottom:12px;
+}
+.pd-file-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pd-file-name{font-weight:700;font-size:13.5px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pd-file-pages{color:var(--muted);font-size:12px}
+.pd-file-btns{display:flex;gap:6px}
+.pd-file-btns .iconbtn{width:34px;height:34px;font-size:14px}
+.pd-thumbs{display:flex;flex-wrap:wrap;gap:8px}
+.page-thumb{
+  position:relative;border:2px solid var(--line);border-radius:8px;background:var(--wire);
+  padding:0;cursor:pointer;overflow:hidden;line-height:0;min-width:44px;min-height:56px;
+}
+.page-thumb canvas{display:block;border-radius:6px;max-width:110px;height:auto}
+.page-thumb.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.page-thumb.on::after{
+  content:'✓';position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;
+  background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:800;
+  display:flex;align-items:center;justify-content:center;line-height:1;
+}
+.page-thumb .pnum{
+  position:absolute;left:4px;bottom:4px;font-size:10px;font-weight:700;
+  background:rgba(20,30,42,.65);color:#fff;border-radius:5px;padding:1px 6px;line-height:1.5;
+}
+
 /* ---------- トースト ---------- */
 #toast{
   position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));

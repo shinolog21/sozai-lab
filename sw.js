@@ -1,5 +1,6 @@
 // 素材ラボ Service Worker — アプリシェルをキャッシュしてオフライン動作させる
-const VERSION = 'sozai-lab-v3';
+// vendor/(pdf.js等)はプリキャッシュせず、初回利用時にランタイムキャッシュされる
+const VERSION = 'sozai-lab-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -11,6 +12,9 @@ const ASSETS = [
   './js/viewzoom.js',
   './js/collage.js',
   './js/annotate.js',
+  './js/convert.js',
+  './js/pdftool.js',
+  './js/pdfvendor.js',
   './js/gifenc.js',
   './manifest.json',
   './icons/favicon.svg',
